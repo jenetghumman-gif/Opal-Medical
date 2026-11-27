@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "custody-ledger"
+version = "0.1.0"
+description = "A tamper-evident access log for shared medical imaging, with patient-verifiable proofs."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+signing = ["cryptography>=42"]
+api = ["cryptography>=42", "fastapi>=0.110", "uvicorn>=0.29"]
+dev = ["cryptography>=42", "pytest>=8", "ruff>=0.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
