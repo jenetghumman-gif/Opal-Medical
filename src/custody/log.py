@@ -55,4 +55,4 @@ class AccessLog:
 
 
 def verify_receipt(receipt: dict, public_key=None) -> bool:
-    """Check a receipt on the patient's side. Needs no access
+        """Check a receipt on the patient's side. Needs no server access."""
