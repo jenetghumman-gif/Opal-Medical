@@ -55,4 +55,22 @@ class AccessLog:
 
 
 def verify_receipt(receipt: dict, public_key=None) -> bool:
-        """Check a receipt on the patient's side. Needs no server access."""
+    """Check a receipt on the patient's side. Needs no server access."""
+    head = receipt["tree_head"]
+    if public_key is not None:
+        from cryptography.exceptions import InvalidSignature
+
+        try:
+            public_key.verify(
+                bytes.fromhex(head.get("signature", "")),
+                _head_message(head["size"], head["root"]),
+            )
+        except (InvalidSignature, ValueError):
+            return False
+    return merkle.verify_inclusion(
+        merkle.leaf_hash(canonical(receipt["entry"])),
+        receipt["index"],
+        head["size"],
+        [bytes.fromhex(p) for p in receipt["proof"]],
+        bytes.fromhex(head["root"]),
+    )
