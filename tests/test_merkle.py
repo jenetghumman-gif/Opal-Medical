@@ -1,6 +1,4 @@
-from custody import AccessLog, verify_receipt
-from custody import merkle
-
+from custody import AccessLog, merkle, verify_receipt
 
 def leaves(n):
     return [merkle.leaf_hash(f"entry-{i}".encode()) for i in range(n)]
