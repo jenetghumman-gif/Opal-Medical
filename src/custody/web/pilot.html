@@ -1,0 +1,127 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>MedConductor | Imaging pilot</title>
+<link rel="stylesheet" href="/assets/dashboard.css">
+<script src="/assets/pilot.js" defer></script>
+<script src="/assets/clinic.js" defer></script>
+<header><div class="shell masthead"><strong>MedConductor</strong><span id="portal">Imaging pilot</span></div></header>
+<main class="shell">
+  <section class="intro">
+    <p class="label">Synthetic data only</p>
+    <h1 id="title">Imaging workspace</h1>
+    <p id="status" role="status"></p>
+  </section>
+  <section id="authentication" class="panel sharing">
+    <h2>Sign in</h2>
+    <form id="signin">
+      <label>Email<input name="email" type="email" required></label>
+      <label>Password<input name="password" type="password" minlength="12" required></label>
+      <button>Sign in</button>
+    </form>
+    <details id="register-section">
+      <summary>Create a physician account</summary>
+      <form id="register">
+        <label>Physician name<input name="name" required></label>
+        <label>Demo clinic<input name="clinic" required></label>
+        <label>Email<input name="email" type="email" required></label>
+        <label>Password<input name="password" type="password" minlength="12" required></label>
+        <button>Create account</button>
+      </form>
+    </details>
+    <details id="activate-section">
+      <summary>Activate a patient invitation</summary>
+      <form id="activate">
+        <label>Invited email<input name="email" type="email" required></label>
+        <label>Invitation code<input name="invitation" required></label>
+        <label>New password<input name="password" type="password" minlength="12" required></label>
+        <button>Activate account</button>
+      </form>
+    </details>
+    <details id="self-registration" hidden>
+      <summary>Request a patient account</summary>
+      <form id="request-account">
+        <label>Clinic registration code<input name="clinic" required></label>
+        <label>Patient name<input name="name" required></label>
+        <label>Email<input name="email" type="email" required></label>
+        <button>Send for clinic review</button>
+      </form>
+    </details>
+    <p><a id="other-portal" href="/patient">Open patient portal</a></p>
+  </section>
+  <div id="workspace" hidden>
+    <nav class="workspace-navigation" aria-label="Workspace shortcuts">
+      <a id="calendar-link" href="#clinic-workspace">
+        <span class="calendar-icon" aria-hidden="true"></span> Calendar
+      </a>
+    </nav>
+    <button id="signout" class="secondary" type="button">Sign out</button>
+    <button id="refresh-workspace" class="secondary" type="button">Refresh workspace</button>
+    <section id="clinic-summary" class="panel sharing" hidden>
+      <h2>Clinic overview</h2>
+      <dl id="clinic-metrics"></dl>
+    </section>
+    <section id="physician-tools" class="panel sharing" hidden>
+      <h2>Invite a patient</h2>
+      <details>
+        <summary>Review self-registration requests</summary>
+        <label>Clinic registration code<input id="clinic-code" readonly></label>
+        <ul id="registration-requests" class="workflow-runs"></ul>
+      </details>
+      <form id="invite">
+        <label>Patient name<input name="name" required></label>
+        <label>Patient email<input name="email" type="email" required></label>
+        <button>Create invitation</button>
+      </form>
+      <label id="invitation-result" hidden>Patient activation URL<input id="invitation-link" readonly></label>
+      <details>
+        <summary>Import a synthetic FHIR patient</summary>
+        <form id="fhir-import">
+          <label>FHIR Patient resource<textarea name="resource" rows="5" required></textarea></label>
+          <button>Import and invite</button>
+        </form>
+      </details>
+      <h2>Upload imaging or a report</h2>
+      <form id="upload">
+        <label>Patient<select name="patient" required></select></label>
+        <label>Study title<input name="title" required maxlength="100"></label>
+        <label>Synthetic DICOM, PNG, JPEG or PDF<input name="image" type="file" accept=".dcm,application/dicom,image/jpeg,image/png,application/pdf" required></label>
+        <button>Save draft study</button>
+      </form>
+    </section>
+    <section class="panel sharing"><h2>Imaging and reports</h2><ul id="documents" class="workflow-runs"></ul><img id="preview" class="patient-image" alt="Selected synthetic study" hidden></section>
+    <section class="panel"><h2>Access timeline</h2><ul id="events" class="workflow-runs"></ul></section>
+    <section class="panel sharing" id="clinic-workspace" aria-labelledby="clinic-heading" tabindex="-1">
+      <h2 id="clinic-heading">Care workspace</h2>
+      <label id="clinic-search-label">Find a patient<input id="clinic-search" type="search" placeholder="Name or email"></label>
+      <label id="clinic-patient-label">Patient record<select id="clinic-patient"></select></label>
+      <label>Module<select id="clinic-module"></select></label>
+      <div id="clinic-calendar" hidden></div>
+      <div id="clinic-editor"></div>
+      <p id="clinic-status" role="status"></p>
+      <ul id="clinic-records" class="workflow-runs"></ul>
+    </section>
+    <details class="panel sharing" id="workflow-editor" hidden>
+      <summary>Workflow configuration and operations</summary>
+      <form id="workflow-definition">
+        <div id="workflow-builder"></div>
+        <details><summary>Advanced JSON</summary><label>Versioned workflow JSON<textarea name="definition" rows="8" required></textarea></label></details>
+        <button>Publish workflow version</button>
+      </form>
+      <button class="secondary" id="workflow-refresh" type="button">Refresh execution history</button>
+      <p id="workflow-feedback" role="status"></p>
+      <ul id="workflow-history" class="workflow-runs"></ul>
+    </details>
+  </div>
+</main>
+<style>
+#authentication form, #physician-tools form { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; margin: .8rem 0 1.3rem; }
+#authentication details { margin-top: .8rem; }
+#workspace > button { margin-bottom: .8rem; }
+#physician-tools h2 + form { margin-top: .6rem; }
+#invitation-result { margin-bottom: 1rem; }
+#documents button { margin-left: .6rem; }
+select { font: inherit; min-width: 12rem; padding: .55rem; }
+</style>

@@ -44,6 +44,14 @@ class AccessLog:
             head["signature"] = self._key.sign(_head_message(size, root_hex)).hex()
         return head
 
+    def recent_entries(self, limit: int = 50) -> list[dict]:
+        """Summaries of the latest accesses, ordered newest first."""
+        start = max(0, len(self) - limit)
+        return [
+            {"index": index, **self._entries[index]}
+            for index in range(len(self) - 1, start - 1, -1)
+        ]
+
     def receipt(self, index: int) -> dict:
         """Everything a patient needs to check one access entry."""
         return {
