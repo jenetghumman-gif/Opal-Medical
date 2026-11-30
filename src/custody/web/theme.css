@@ -1,0 +1,31 @@
+:root {
+  color-scheme: light;
+  --font: "Segoe UI", system-ui, sans-serif;
+  --ink: #201844;
+  --muted: #554963;
+  --canvas: #fbf9ff;
+  --paper: #fff;
+  --line: #e3dbef;
+  --accent: #5124b3;
+  --accent-hover: #411b93;
+  --lavender: #ece2ff;
+  --lavender-soft: #f4efff;
+  --mint: #daf6e9;
+  --peach: #ffd4b6;
+  --gradient: linear-gradient(145deg, #d4c1ff 1%, #ead3ff 52%, var(--peach) 100%);
+  --card-shadow: 0 .8rem 2.5rem #4929770d;
+  /* Semantic tones used by badges, banners and confirmations. */
+  --accent-soft: var(--lavender);
+  --accent-faint: var(--lavender-soft);
+  --field-line: #cfc2e4;
+  --success: #17613e;
+  --success-bg: #daf6e9;
+  --warning: #8a4410;
+  --warning-bg: #fff0e3;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --info-bg: #f4efff;
+}
+.mark { display: inline-block; flex: 0 0 1.85rem; width: 1.85rem; height: 1.85rem; border-radius: .55rem; background: linear-gradient(145deg, #6336db, #b15bd7); position: relative; }
+.mark::before, .mark::after { content: ""; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: .9rem; height: .23rem; background: white; border-radius: 2px; }
+.mark::after { width: .23rem; height: .9rem; }

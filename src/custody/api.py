@@ -15,11 +15,15 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from . import sharing
+from .agents import router as agent_router
 from .clinical import execute_due
 from .clinical import router as clinical_router
+from .demo import router as demo_router
 from .integrations import router as integration_router
 from .log import AccessLog, verify_receipt
 from .pilot import router as pilot_router
+from .privacy import router as privacy_router
+from .security_headers import SecurityHeaders
 
 
 async def run_clinic_worker():
@@ -46,6 +50,10 @@ app = FastAPI(title="Custody access log", lifespan=lifespan)
 app.include_router(pilot_router)
 app.include_router(clinical_router)
 app.include_router(integration_router)
+app.include_router(agent_router)
+app.include_router(demo_router)
+app.include_router(privacy_router)
+app.add_middleware(SecurityHeaders)
 _key = Ed25519PrivateKey.generate()  # demo only: a real service would load a stored key
 log = AccessLog(signing_key=_key)
 _lock = Lock()
@@ -59,6 +67,16 @@ _workflow_logger = logging.getLogger("uvicorn.error").getChild("custody.workflow
 @app.get("/patient", include_in_schema=False)
 def pilot_portal():
     return FileResponse(_web / "pilot.html", headers=_private)
+
+
+@app.get("/verify-email", include_in_schema=False)
+def email_verification_page():
+    return FileResponse(_web / "verification.html", headers=_private)
+
+
+@app.get("/review-board", include_in_schema=False)
+def board_review_page():
+    return FileResponse(_web / "verification.html", headers=_private)
 
 
 def bearer(request: Request) -> str:
@@ -155,6 +173,11 @@ def workflow_history(request: Request):
 
 
 @app.get("/", include_in_schema=False)
+def homepage():
+    return FileResponse(_web / "landing.html")
+
+
+@app.get("/custody", include_in_schema=False)
 def dashboard():
     return FileResponse(_web / "index.html")
 

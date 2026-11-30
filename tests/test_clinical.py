@@ -22,14 +22,20 @@ def authenticated(credentials):
 def clinic(tmp_path, monkeypatch):
     monkeypatch.setenv("CUSTODY_DATA_DIR", str(tmp_path))
     doctor = pilot.Registration(email="doctor@example.test", password="synthetic-password",
-                                name="Dr Example", clinic="Demo Clinic")
-    pilot.register(doctor)
+                                name="Dr Example", clinic="Demo Clinic",
+                                board="Demo Board", license_number="DEMO-1")
+    member = pilot.register(doctor)["id"]
+    with pilot.database() as db:
+        db.execute("UPDATE pilot_verification SET email_verified=1,board_verified=1 WHERE account=?", (member,))
     physician = authenticated(doctor)
     credentials = pilot.Credentials(email="patient@example.test", password="synthetic-password")
     invitation = pilot.create_invitation(
         pilot.InvitationRequest(email=credentials.email, name="Demo Patient"), physician
     )
     pilot.activate(pilot.Enrollment(**credentials.model_dump(), invitation=invitation["invitation"]))
+    with pilot.database() as db:
+        db.execute("INSERT INTO pilot_verification(account,email_verified) VALUES (?,1)", (invitation["id"],))
+    pilot.open_chart(pilot.ChartLookup(record_id=invitation["id"], purpose="follow-up"), physician)
     return physician, authenticated(credentials), invitation["id"]
 
 
@@ -92,3 +98,19 @@ def test_imaging_reminder_only_when_access_window_expires(clinic, monkeypatch):
         notifications = clinical.records(db, patient_id, "notifications")
     reminders = [row for row in notifications if row["data"]["title"].startswith("Reminder:")]
     assert [row["data"]["reference"] for row in reminders] == ["unopened-study"]
+
+
+def test_notes_stay_private_until_explicit_share(clinic):
+    physician, patient, patient_id = clinic
+    key = clinical.write_record(
+        patient_id, "notes", clinical.Record(title="Synthetic follow-up", text="Synthetic note."), physician
+    )["id"]
+    assert not payload(clinical.read_records(patient_id, "documents", patient))["records"]
+    with pytest.raises(HTTPException):
+        clinical.share_note(patient_id, key, patient)
+    result = clinical.share_note(patient_id, key, physician)
+    assert result["status"] == "shared"
+    assert clinical.share_note(patient_id, key, physician) == {"id": result["id"], "status": "already-shared"}
+    copies = payload(clinical.read_records(patient_id, "documents", patient))["records"]
+    assert [row["data"]["text"] for row in copies] == ["Synthetic note."]
+    assert len(payload(clinical.read_records(patient_id, "notifications", patient))["records"]) == 1

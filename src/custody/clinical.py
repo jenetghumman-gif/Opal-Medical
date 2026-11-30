@@ -1,22 +1,24 @@
-﻿"""Patient-scoped records and durable event-driven clinic work."""
+"""Patient-scoped records and durable event-driven clinic work."""
 import json
 import sqlite3
 import time
+from abc import ABC, abstractmethod
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from .pilot import PRIVATE, account, audit, database, token
+from .pilot import PRIVATE, account, audit, database, require_chart_access, token
 
 router = APIRouter(prefix="/pilot")
 KINDS = {"appointments", "notes", "forms", "messages", "tasks", "documents",
-         "responses", "notifications", "profile"}
-PATIENT_WRITES = {"messages", "responses", "profile"}
+         "responses", "notifications", "profile", "requests"}
+PATIENT_WRITES = {"messages", "responses", "profile", "requests"}
+VISIT_TYPES = {"in-person": "In person", "video": "Video visit", "phone": "Phone call"}
 PHYSICIAN_ONLY = {"notes", "tasks"}
-TOOLS = {"notify", "review", "assign-form", "cancel-reminders", "draft-summary", "wait-for-view"}
 DAY = 86400
 
 
@@ -24,7 +26,8 @@ def standard_workflows():
     form = [{"id": "comments", "type": "text", "label": "Information for your care team", "required": True}]
     for event in ("created", "rescheduled"):
         yield Workflow(name="appointment-" + event, trigger="appointments." + event, steps=[
-            Step(id="confirmation", tool="notify", text="Your appointment is " + event + "."),
+            Step(id="confirmation", tool="notify",
+                 text="Your appointment has been " + ("booked." if event == "created" else "rescheduled.")),
             Step(id="intake", tool="assign-form", anchor="appointment", delay=-7 * DAY,
                  text="Pre-visit intake", fields=form),
             Step(id="check-intake", tool="review", anchor="appointment", delay=-2 * DAY,
@@ -80,6 +83,8 @@ def access(db, request, patient):
     ).fetchone()
     if not allowed:
         raise HTTPException(404, "Patient record not found.")
+    if role == "physician":
+        require_chart_access(db, request, patient)
     return member, clinic, role
 
 
@@ -232,7 +237,7 @@ def write_record(patient: str, kind: str, body: Record, request: Request):
                     raise ValueError
             except ValueError as error:
                 raise HTTPException(422, "Enter an appointment time with its time zone.") from error
-            if body.state not in {"scheduled", "cancelled", "completed"}:
+            if body.state not in {"held", "scheduled", "cancelled", "completed"}:
                 raise HTTPException(422, "Choose a valid appointment status.")
             if body.reference:
                 key = body.reference
@@ -243,8 +248,10 @@ def write_record(patient: str, kind: str, body: Record, request: Request):
                     raise HTTPException(404, "Appointment not found.")
                 cancel_reminders(db, patient, key)
                 event = "appointments." + (body.state if body.state != "scheduled" else "rescheduled")
+            elif body.state == "held":
+                event = "appointments.held"
             elif body.state != "scheduled":
-                raise HTTPException(422, "New appointments must be scheduled.")
+                raise HTTPException(422, "New appointments must be held or scheduled.")
         if kind == "responses":
             if role != "patient":
                 raise HTTPException(403, "The patient must submit their own answers.")
@@ -256,10 +263,95 @@ def write_record(patient: str, kind: str, body: Record, request: Request):
                 raise HTTPException(404, "Questionnaire not found.")
             data["answers"] = validate_answers(json.loads(row[0])["fields"], body.answers)
             data["text"] = ""
+        if kind == "requests":
+            if role != "patient":
+                raise HTTPException(403, "Appointment requests come from the patient.")
+            data = appointment_request(body)
         key = save(db, patient, kind, member, data, key)
         audit(db, clinic, member, patient, key, event)
         emit(db, clinic, patient, event, key, body.starts if kind == "appointments" else "")
         return {"id": key}
+
+
+def appointment_request(body):
+    visit_type = body.answers.get("visit_type")
+    availability = body.answers.get("availability", "")
+    if visit_type not in VISIT_TYPES:
+        raise HTTPException(422, "Choose in person, video or phone.")
+    if not isinstance(availability, str) or len(availability) > 200:
+        raise HTTPException(422, "Describe your availability in 200 characters or fewer.")
+    if set(body.answers) - {"visit_type", "availability"}:
+        raise HTTPException(422, "Unknown field in appointment request.")
+    return {"title": body.title.strip(), "text": body.text.strip(), "state": "pending",
+            "answers": {"visit_type": visit_type, "availability": availability.strip()}}
+
+
+class RequestDecision(BaseModel):
+    decision: str = Field(pattern=r"^(book|decline)$")
+    starts: str = Field(default="", max_length=40)
+    title: str = Field(default="", max_length=150)
+    message: str = Field(default="", max_length=1000)
+
+
+@router.post("/care/{patient}/requests/{request_id}/respond")
+def respond_to_request(patient: str, request_id: str, body: RequestDecision, request: Request):
+    """Book or decline a patient's appointment request. Booking creates a real appointment."""
+    with clinical_db() as db:
+        member, clinic, role = access(db, request, patient)
+        if role != "physician":
+            raise HTTPException(403, "A physician must respond to the request.")
+        row = db.execute(
+            "SELECT data FROM clinical_records WHERE id=? AND patient=? AND kind='requests'", (request_id, patient)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "Appointment request not found.")
+        data = json.loads(row[0])
+        if data.get("state") != "pending":
+            raise HTTPException(409, "This request has already been answered.")
+        if body.decision == "book":
+            try:
+                start = datetime.fromisoformat(body.starts.replace("Z", "+00:00"))
+                if start.tzinfo is None:
+                    raise ValueError
+            except ValueError as error:
+                raise HTTPException(422, "Choose a date and time for the appointment.") from error
+            title = body.title.strip() or data["title"]
+            appointment = save(db, patient, "appointments", member,
+                               {"title": title, "state": "scheduled", "starts": start.isoformat()})
+            audit(db, clinic, member, patient, appointment, "appointments.created")
+            emit(db, clinic, patient, "appointments.created", appointment, start.isoformat())
+            data.update(state="booked", reference=appointment, starts=start.isoformat())
+            notice = "Your appointment request was booked: " + title + "."
+        else:
+            data["state"] = "declined"
+            notice = "Your clinic replied to your appointment request."
+        data["reply"] = body.message.strip()
+        save(db, patient, "requests", patient, data, request_id)
+        save(db, patient, "notifications", "workflow", {"title": notice, "reference": request_id})
+        audit(db, clinic, member, patient, request_id, "requests." + ("booked" if body.decision == "book" else "declined"))
+    return {"state": data["state"]}
+
+
+@router.get("/appointment-requests")
+def pending_requests(request: Request):
+    """Pending requests across the physician's care list, oldest first, like a booking inbox."""
+    with clinical_db() as db:
+        principal = account(db, request, "physician")
+        rows = db.execute(
+            """SELECT r.id,r.patient,a.name,r.data,r.updated FROM clinical_records r
+               JOIN pilot_care c ON c.patient=r.patient AND c.physician=?
+               JOIN pilot_accounts a ON a.id=r.patient
+               WHERE r.kind='requests' AND json_extract(r.data,'$.state')='pending'
+               ORDER BY r.updated, r.rowid""",
+            (principal.id,),
+        ).fetchall()
+    items = []
+    for key, patient, name, text, updated in rows:
+        data = json.loads(text)
+        items.append({"id": key, "patient": patient, "patient_name": name, "reason": data["title"],
+                      "details": data.get("text", ""), "visit_type": VISIT_TYPES[data["answers"]["visit_type"]],
+                      "availability": data["answers"].get("availability", ""), "requested": updated})
+    return JSONResponse({"requests": items}, headers=PRIVATE)
 
 
 class Step(BaseModel):
@@ -323,6 +415,107 @@ def intake_outstanding(db, patient, appointment):
     return bool(assignments - submitted)
 
 
+@dataclass(frozen=True)
+class StepContext:
+    """Everything a workflow tool may read or write for one due step."""
+
+    db: sqlite3.Connection
+    clinic: str
+    patient: str
+    event: str
+    created: int
+    resource: str
+    step: dict
+
+    def save(self, kind, data):
+        return save(self.db, self.patient, kind, "workflow", data)
+
+
+class WorkflowTool(ABC):
+    """One action a workflow step can take.
+
+    The worker only knows this interface. Adding a tool means adding a subclass
+    and registering it, without editing the worker loop (open/closed principle).
+    """
+
+    name: str
+
+    @abstractmethod
+    def run(self, context: StepContext) -> str:
+        """Perform the step and return its next state."""
+
+
+class PortalRecordTool(WorkflowTool):
+    """Create a patient-scoped portal record such as a notification, task or form."""
+
+    def __init__(self, name, kind):
+        self.name = name
+        self.kind = kind
+
+    def run(self, context):
+        step = context.step
+        context.save(self.kind, {"title": step["text"] or self.name, "reference": context.resource,
+                                 "fields": step["fields"]})
+        return "done"
+
+
+class CancelRemindersTool(WorkflowTool):
+    name = "cancel-reminders"
+
+    def run(self, context):
+        cancel_reminders(context.db, context.patient, context.resource)
+        return "done"
+
+
+class DraftSummaryTool(WorkflowTool):
+    """Deterministic, model-free summary of questionnaire answers for physician review."""
+
+    name = "draft-summary"
+
+    def run(self, context):
+        row = context.db.execute(
+            "SELECT data FROM clinical_records WHERE id=? AND patient=? AND kind='responses'",
+            (context.resource, context.patient),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Questionnaire response required")
+        answers = json.loads(row[0])["answers"]
+        context.save("tasks", {
+            "title": context.step["text"] or "Review draft questionnaire summary",
+            "text": "\n".join(f"{key}: {value}" for key, value in answers.items()),
+            "reference": context.resource,
+        })
+        return "done"
+
+
+class WaitForViewTool(WorkflowTool):
+    """Finish as ``done`` if the patient opened the study within the delay, else ``timed-out``."""
+
+    name = "wait-for-view"
+
+    def run(self, context):
+        viewed = context.db.execute(
+            """SELECT 1 FROM clinic_outbox WHERE clinic=? AND patient=? AND resource=?
+               AND event IN ('imaging.viewed','imaging.downloaded')
+               AND rowid>(SELECT rowid FROM clinic_outbox WHERE id=?)
+               AND created<=? LIMIT 1""",
+            (context.clinic, context.patient, context.resource, context.event,
+             context.created + context.step["delay"]),
+        ).fetchone()
+        return "done" if viewed else "timed-out"
+
+
+WORKFLOW_TOOLS: dict[str, WorkflowTool] = {tool.name: tool for tool in (
+    PortalRecordTool("notify", "notifications"),
+    PortalRecordTool("review", "tasks"),
+    PortalRecordTool("assign-form", "forms"),
+    CancelRemindersTool(),
+    DraftSummaryTool(),
+    WaitForViewTool(),
+)}
+TOOLS = WORKFLOW_TOOLS.keys()
+
+
 def execute_due(limit=30):
     now = int(time.time())
     with clinical_db() as db:
@@ -364,33 +557,8 @@ def execute_due(limit=30):
                 continue
             db.execute("SAVEPOINT run_step")
             try:
-                tool = step["tool"]
-                next_state = "done"
-                if tool == "cancel-reminders":
-                    cancel_reminders(db, patient, resource)
-                elif tool == "draft-summary":
-                    row = db.execute("SELECT data FROM clinical_records WHERE id=? AND patient=? AND kind='responses'",
-                                     (resource, patient)).fetchone()
-                    if row is None:
-                        raise ValueError("Questionnaire response required")
-                    response = json.loads(row[0])
-                    summary = "\n".join(f"{key}: {value}" for key, value in response["answers"].items())
-                    save(db, patient, "tasks", "workflow", {
-                        "title": step["text"] or "Review draft questionnaire summary",
-                        "text": summary, "reference": resource,
-                    })
-                elif tool == "wait-for-view":
-                    viewed = db.execute(
-                        """SELECT 1 FROM clinic_outbox WHERE clinic=? AND patient=? AND resource=?
-                           AND event IN ('imaging.viewed','imaging.downloaded')
-                           AND rowid>(SELECT rowid FROM clinic_outbox WHERE id=?)
-                           AND created<=? LIMIT 1""",
-                        (clinic, patient, resource, event, created + step["delay"]),
-                    ).fetchone()
-                    next_state = "done" if viewed else "timed-out"
-                else:
-                    kind = {"notify": "notifications", "review": "tasks", "assign-form": "forms"}[tool]
-                    save(db, patient, kind, "workflow", {"title": step["text"] or tool, "reference": resource, "fields": step["fields"]})
+                context = StepContext(db, clinic, patient, event, created, resource, step)
+                next_state = WORKFLOW_TOOLS[step["tool"]].run(context)
                 db.execute("UPDATE clinic_steps SET state=?,error='' WHERE event=? AND workflow=? AND version=? AND step=?", (next_state, *identity))
             except (sqlite3.Error, KeyError, TypeError, ValueError) as error:
                 db.execute("ROLLBACK TO run_step")
@@ -419,6 +587,30 @@ def workflow_steps(request: Request):
         return JSONResponse({"steps": [dict(zip(keys, row)) for row in rows]}, headers=PRIVATE)
 
 
+@router.get("/schedule")
+def physician_schedule(request: Request):
+    """Appointments across the physician's own care list: a day sheet, not chart content.
+
+    Only title, time and status are returned; notes and results still need an open chart.
+    """
+    with clinical_db() as db:
+        principal = account(db, request, "physician")
+        rows = db.execute(
+            """SELECT r.id,r.patient,a.name,r.data FROM clinical_records r
+               JOIN pilot_care c ON c.patient=r.patient AND c.physician=?
+               JOIN pilot_accounts a ON a.id=r.patient
+               WHERE r.kind='appointments'""",
+            (principal.id,),
+        ).fetchall()
+    visits = []
+    for key, patient, name, text in rows:
+        data = json.loads(text)
+        visits.append({"id": key, "patient": patient, "patient_name": name, "title": data.get("title", ""),
+                       "starts": data.get("starts", ""), "state": data.get("state", "")})
+    visits.sort(key=lambda visit: visit["starts"])
+    return JSONResponse({"appointments": visits}, headers=PRIVATE)
+
+
 @router.get("/clinic-metrics")
 def clinic_metrics(request: Request):
     with clinical_db() as db:
@@ -432,6 +624,7 @@ def clinic_metrics(request: Request):
         completed = set()
         tasks = 0
         messages = 0
+        requests = 0
         for key, kind, text in rows:
             data = json.loads(text)
             if kind == "appointments" and data.get("state") == "scheduled":
@@ -444,12 +637,14 @@ def clinic_metrics(request: Request):
                 tasks += data.get("state") != "done"
             if kind == "messages":
                 messages += 1
+            if kind == "requests":
+                requests += data.get("state") == "pending"
         states = dict(db.execute(
             """SELECT s.state,COUNT(*) FROM clinic_steps s JOIN clinic_outbox e ON e.id=s.event
                WHERE e.clinic=? GROUP BY s.state""", (clinic,)
         ))
         return JSONResponse({"upcoming": upcoming, "assigned": len(assigned), "completed": len(completed & assigned),
-                             "tasks": tasks, "messages": messages, "workflow_states": states}, headers=PRIVATE)
+                             "tasks": tasks, "messages": messages, "requests": requests, "workflow_states": states}, headers=PRIVATE)
 
 
 @router.post("/care/{patient}/tasks/{task}/complete")
@@ -472,6 +667,37 @@ def complete_task(patient: str, task: str, request: Request):
     return {"state": "done"}
 
 
+@router.post("/care/{patient}/notes/{note}/share")
+def share_note(patient: str, note: str, request: Request):
+    with clinical_db() as db:
+        member, clinic, role = access(db, request, patient)
+        if role != "physician":
+            raise HTTPException(403, "A physician must share the note.")
+        row = db.execute(
+            "SELECT data FROM clinical_records WHERE id=? AND patient=? AND kind='notes' AND actor=?",
+            (note, patient, member),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Your note was not found.")
+        existing = db.execute(
+            """SELECT id FROM clinical_records WHERE patient=? AND kind='documents'
+               AND json_extract(data,'$.reference')=?""", (patient, note)
+        ).fetchone()
+        if existing:
+            return {"id": existing[0], "status": "already-shared"}
+        source = json.loads(row[0])
+        document = save(db, patient, "documents", member, {
+            "title": source["title"], "text": source["text"], "reference": note,
+        })
+        save(db, patient, "notifications", "workflow", {
+            "title": "A medical note is available in Reports and referrals.",
+            "reference": document,
+        })
+        audit(db, clinic, member, patient, document, "notes.shared")
+        emit(db, clinic, patient, "notes.shared", document)
+    return {"id": document, "status": "shared"}
+
+
 @router.post("/workflow-steps/{event}/{name}/{version}/{step}/approve", status_code=204)
 def approve(event: str, name: str, version: int, step: str, request: Request):
     with clinical_db() as db:
@@ -483,5 +709,4 @@ def approve(event: str, name: str, version: int, step: str, request: Request):
         )
         if not changed.rowcount:
             raise HTTPException(404, "Pending approval not found.")
-    from fastapi import Response
     return Response(status_code=204)

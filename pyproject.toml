@@ -11,7 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 signing = ["cryptography>=42"]
-api = ["cryptography>=42", "fastapi>=0.110", "uvicorn>=0.29"]
+api = ["cryptography>=42", "fastapi>=0.110", "uvicorn>=0.29", "pyotp>=2.9,<3"]
 dicom = ["pydicom>=3,<4", "numpy>=1.26", "pillow>=10"]
 dev = ["cryptography>=42", "pytest>=8", "ruff>=0.5"]
 

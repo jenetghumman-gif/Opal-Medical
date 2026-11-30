@@ -1,0 +1,34 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Opal | Account verification</title>
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script src="/assets/verification.js" defer></script>
+</head>
+<body>
+<header><div class="shell masthead"><a class="portal-home" href="/"><span class="mark" aria-hidden="true"></span>Opal</a></div></header>
+<main class="shell portal-main">
+  <section class="intro"><p class="label">Account security</p><h1 id="verification-title">Verify your email</h1></section>
+  <section class="panel">
+    <div id="verify-email">
+      <p id="email-feedback" role="status">Checking the verification link…</p>
+      <a id="verified-sign-in" href="/" hidden>Continue to sign in</a>
+    </div>
+    <div id="board-review" hidden>
+      <p>Match the physician’s name and registration number against the licensing board’s register before approving access.</p>
+      <p><a href="https://register.cpso.on.ca/" target="_blank" rel="noreferrer">Ontario CPSO physician register</a></p>
+      <button class="secondary" id="example-reviewer" type="button" hidden>Fill in example reviewer</button>
+      <form id="load-reviews">
+        <label>Reviewer access token<input name="reviewer" type="password" required></label>
+        <button>Load pending reviews</button>
+      </form>
+      <p id="review-feedback" role="status"></p>
+      <ul id="pending-reviews" class="workflow-runs"></ul>
+    </div>
+  </section>
+</main>
+</body>
+</html>

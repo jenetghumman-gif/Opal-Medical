@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Opal connects physician workflows and the patient portal in one local healthcare demo.">
+  <title>Opal | Coordinated care</title>
+  <link rel="stylesheet" href="/assets/landing.css">
+  <script src="/assets/demo-links.js" defer></script>
+</head>
+<body>
+  <header class="header shell">
+    <a href="/" class="brand"><span class="mark" aria-hidden="true"></span>Opal</a>
+    <nav aria-label="Portal navigation">
+      <a href="/patient">Patient portal</a>
+      <a href="/physician" class="button button-small">Physician portal</a>
+    </nav>
+  </header>
+  <main>
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Healthcare workflow demo</p>
+        <h1 id="hero-title">Care that keeps <em>moving.</em></h1>
+        <p class="lead">Coordinate appointments, release imaging, and follow up with patients from a shared care workflow.</p>
+        <div class="actions">
+          <a class="button" href="/physician">Open physician workspace</a>
+          <a class="button button-outline" href="/patient">Open patient portal</a>
+        </div>
+        <p class="demo-note">Built for testing with synthetic patient data.</p>
+      </div>
+      <figure class="workflow" aria-labelledby="workflow-caption">
+        <div class="workflow-card">
+          <figcaption id="workflow-caption">Example imaging workflow</figcaption>
+          <div class="study"><span class="study-icon" aria-hidden="true"></span><div><strong>Chest X-ray</strong><small>Imaging study · Demo patient</small></div></div>
+          <ol>
+            <li><span aria-hidden="true">✓</span><div><strong>Study released</strong><small>Physician workspace</small></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Patient notified</strong><small>Patient portal notification</small></div></li>
+            <li><span aria-hidden="true">✓</span><div><strong>Image opened</strong><small>Recorded in the access timeline</small></div></li>
+          </ol>
+        </div>
+      </figure>
+    </section>
+    <section id="portfolio-demo" class="portals shell" hidden aria-labelledby="portfolio-demo-title">
+      <h2 id="portfolio-demo-title">Evaluate it in ten minutes</h2>
+      <p>A synthetic clinic is ready. Each link fills in example credentials; you choose when to sign in. Open the patient in a second window to watch changes arrive.</p>
+      <ol class="walkthrough">
+        <li>
+          <h3>1 · Physician: open the right chart</h3>
+          <p>Two patients are both named Jordan Ellis. Pick the one born 1988-04-12 from <strong>Your patients</strong> and give a reason for access. A banner shows whose chart is open and counts down its 15 minutes.</p>
+          <a class="button" href="/physician?demo=1">Sign in as Dr. Avery Morgan</a>
+        </li>
+        <li>
+          <h3>2 · Physician: release a study</h3>
+          <p>Jordan's chart holds a CT slice, a chest X-ray, a PDF radiology report, SOAP notes and a completed symptom questionnaire. Release the draft follow-up series, then try <strong>Withdraw access</strong>. <strong>Schedule</strong> shows the whole clinic's calendar and <strong>Automations</strong> has a step awaiting your approval.</p>
+        </li>
+        <li>
+          <h3>3 · Patient: a portal built around tasks</h3>
+          <p>Home shows the next visit and one-tap actions: <strong>request an appointment</strong>, message the care team, view images and reports, and complete forms. Shared notes read like a letter, not a chart.</p>
+          <a class="button button-outline" href="/patient?demo=1">Sign in as Jordan Ellis</a>
+        </li>
+        <li>
+          <h3>4 · Reviewer: approve a new physician</h3>
+          <p>Physicians cannot sign in until a reviewer checks their medical registration. Approve the pending Dr. Taylor Chen.</p>
+          <a class="button button-outline" href="/review-board?demo=1">Open the review queue</a>
+        </li>
+      </ol>
+    </section>
+    <section class="portals shell" aria-labelledby="safeguards-title">
+      <h2 id="safeguards-title">Privacy safeguards in the design</h2>
+      <ul class="safeguards">
+        <li><strong>Need-to-know access.</strong> Physicians see only patients in their care list, must confirm identity and give a reason to open a chart, and access ends after 15 minutes.</li>
+        <li><strong>Append-only audit trail.</strong> Every chart opening, release, view, denial and export is recorded; the database refuses edits or deletions to it.</li>
+        <li><strong>Patient access to their data.</strong> Patients see their care team and can download a copy of everything in their portal. Access logs stay with the clinic for oversight.</li>
+        <li><strong>Explicit release.</strong> Uploaded studies and notes stay private drafts until the physician releases them, and release can be withdrawn.</li>
+        <li><strong>Account protection.</strong> Verified email, medical-board review for physicians, optional authenticator codes, sign-in lockout after repeated failures, and encrypted media at rest.</li>
+        <li><strong>Browser hardening.</strong> Strict content security policy, no framing, no caching of private pages, and no referrer leakage.</li>
+      </ul>
+      <p class="demo-note">This is a portfolio demonstration with synthetic data. It is not a certified medical device and has not been assessed for HIPAA, PHIPA or GDPR compliance.</p>
+    </section>
+    <section class="portals shell" aria-labelledby="portals-title">
+      <h2 id="portals-title">Choose your workspace</h2>
+      <div class="portal-grid">
+        <article class="portal physician">
+          <h3>For physicians</h3>
+          <p>Manage appointments, assign questionnaires, release imaging and see what’s waiting for review.</p>
+          <a href="/physician">Go to physician portal</a>
+        </article>
+        <article class="portal patient">
+          <h3>For patients</h3>
+          <p>See upcoming appointments, complete forms, message your care team and open released records.</p>
+          <a href="/patient">Go to patient portal</a>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer">Opal <span>Local demonstration · Synthetic data only</span></footer>
+</body>
+</html>

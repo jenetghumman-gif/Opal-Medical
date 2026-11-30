@@ -1,4 +1,4 @@
-﻿const clinicPicker = byId("clinic-patient");
+const clinicPicker = byId("clinic-patient");
 const clinicModule = byId("clinic-module");
 const clinicEditor = byId("clinic-editor");
 const clinicStatus = byId("clinic-status");
@@ -6,44 +6,151 @@ const clinicList = byId("clinic-records");
 const calendar = byId("clinic-calendar");
 let calendarMonth = new Date();
 let clinicMember;
-let clinicPatients = [];
 let moduleRequest = 0;
 const modules = {
   appointments: "Appointments", profile: "Profile and preferences", notes: "Clinical notes",
   documents: "Reports and referrals", forms: "Questionnaires", responses: "Questionnaire responses",
-  messages: "Messages", tasks: "Review tasks", notifications: "Notifications",
+  messages: "Messages", tasks: "Review tasks", notifications: "Notifications", requests: "Appointment requests",
 };
 
 async function jsonCall(path, method, body) {
   return (await api(path, { method, json: body !== undefined, body: JSON.stringify(body) })).json();
 }
 
-document.addEventListener("pilot-workspace", async (event) => {
-  const { patients } = event.detail;
+document.addEventListener("pilot-workspace", async () => {
   try {
     const { member } = await jsonCall("/care");
     const previousModule = clinicModule.value;
     clinicMember = member;
-    clinicPatients = patients;
+    clinicSelf = patientPage ? member : "";
+    if (patientPage) document.dispatchEvent(new CustomEvent("pilot-patient-ready"));
     updatePatientPicker();
-    byId("clinic-patient-label").hidden = patientPage;
-    byId("clinic-search-label").hidden = patientPage;
-    byId("workflow-editor").hidden = patientPage;
     byId("clinic-summary").hidden = patientPage;
     if (!patientPage) await loadMetrics();
     clinicModule.replaceChildren(...Object.entries(modules)
       .filter(([key]) => !patientPage || !["notes", "tasks"].includes(key))
       .map(([key, label]) => new Option(label, key)));
-    if (previousModule) clinicModule.value = previousModule;
+    const selected = document.querySelector(".workspace-navigation [aria-current='page']");
+    if (selected?.dataset.module) clinicModule.value = selected.dataset.module;
+    else if (previousModule) clinicModule.value = previousModule;
     await loadClinic();
   } catch (error) {
     clinicStatus.textContent = error.message;
   }
 });
 
+function visitItem(visit) {
+  const item = document.createElement("li");
+  const when = document.createElement("time");
+  when.dateTime = visit.starts;
+  when.textContent = new Date(visit.starts).toLocaleString(undefined,
+    { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const who = document.createElement("strong");
+  who.textContent = visit.patient_name;
+  const what = document.createElement("span");
+  what.textContent = visit.title;
+  item.append(when, who, what);
+  if (visit.state === "held") {
+    const badge = document.createElement("span");
+    badge.className = "badge badge-warning";
+    badge.textContent = "Tentative";
+    item.append(badge);
+  }
+  return item;
+}
+
+function upcoming(appointments) {
+  const now = Date.now();
+  return appointments.filter((visit) => ["scheduled", "held"].includes(visit.state)
+    && new Date(visit.starts).getTime() >= now);
+}
+
+function requestCard(request, respond) {
+  const item = document.createElement("li");
+  const head = document.createElement("div");
+  const who = document.createElement("strong");
+  who.textContent = request.patient_name ? request.patient_name + " \u00b7 " + request.reason : request.reason;
+  const badge = document.createElement("span");
+  badge.className = "badge badge-warning";
+  badge.textContent = request.visit_type;
+  head.append(who, badge);
+  const detail = document.createElement("p");
+  detail.textContent = [request.availability && "Available: " + request.availability, request.details]
+    .filter(Boolean).join(" \u00b7 ");
+  item.append(head, detail);
+  if (respond) item.append(respond);
+  return item;
+}
+
+async function loadRequestInbox() {
+  const { requests } = await jsonCall("/appointment-requests");
+  const inbox = byId("overview-requests");
+  inbox.replaceChildren(...requests.map((request) => requestCard(request, action("Open chart to book", async () => {
+    await openChart({ record_id: request.patient, purpose: "appointment" });
+    activateWorkspace("schedule");
+  }))));
+  if (!requests.length) inbox.textContent = "No requests waiting.";
+}
+
+function bookingForm(patient, row) {
+  const form = document.createElement("form");
+  form.className = "booking-form";
+  const local = new Date(Date.now() + 2 * 86400000);
+  local.setHours(10, 0, 0, 0);
+  const value = new Date(local.getTime() - local.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  form.append(input("Appointment time", "starts", "datetime-local", value), input("Visit title", "title", "text", row.data.title),
+    input("Message to patient (optional)", "message"));
+  form.elements.namedItem("starts").required = true;
+  const book = document.createElement("button");
+  book.textContent = "Book appointment";
+  book.value = "book";
+  const decline = document.createElement("button");
+  decline.textContent = "Decline with message";
+  decline.value = "decline";
+  decline.className = "secondary";
+  form.append(book, decline);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(form));
+    try {
+      await jsonCall(carePath(patient, "requests") + "/" + encodeURIComponent(row.id) + "/respond", "POST", {
+        decision: event.submitter.value, starts: fields.starts ? new Date(fields.starts).toISOString() : "",
+        title: fields.title, message: fields.message,
+      });
+      await Promise.all([loadClinic(), loadMetrics()]);
+      status.textContent = event.submitter.value === "book" ? "Booked. The patient has been notified." : "Reply sent to the patient.";
+    } catch (error) {
+      clinicStatus.textContent = error.message;
+    }
+  });
+  return form;
+}
+
+async function renderChartRequests(patient, current) {
+  const box = byId("chart-requests");
+  box.hidden = true;
+  if (patientPage || !patient || clinicModule.value !== "appointments") return;
+  const { records } = await jsonCall(carePath(patient, "requests"));
+  if (current !== moduleRequest) return;
+  const pending = records.filter((row) => row.data.state === "pending");
+  box.replaceChildren(...pending.map((row) => requestCard({
+    reason: row.data.title, visit_type: VISIT_NAMES[row.data.answers.visit_type] || row.data.answers.visit_type,
+    availability: row.data.answers.availability, details: row.data.text,
+  }, bookingForm(patient, row))));
+  box.hidden = !pending.length;
+}
+
+const VISIT_NAMES = { "in-person": "In person", video: "Video visit", phone: "Phone call" };
+
 async function loadMetrics() {
+  loadRequestInbox().catch(() => {});
+  const { appointments } = await jsonCall("/schedule");
+  const next = upcoming(appointments).slice(0, 6);
+  byId("overview-schedule").replaceChildren(...next.map(visitItem));
+  if (!next.length) byId("overview-schedule").textContent = "No upcoming visits.";
   const data = await jsonCall("/clinic-metrics");
   const metrics = {
+    "Appointment requests": data.requests,
     "Upcoming appointments": data.upcoming,
     "Questionnaires completed": data.completed + " / " + data.assigned,
     "Open review tasks": data.tasks,
@@ -51,28 +158,27 @@ async function loadMetrics() {
     "Workflow steps needing approval": data.workflow_states.approval || 0,
     "Failed workflow steps": data.workflow_states["dead-letter"] || 0,
   };
-  byId("clinic-metrics").replaceChildren(...Object.entries(metrics).flatMap(([name, value]) => {
+  const attention = new Set(["Appointment requests", "Workflow steps needing approval", "Failed workflow steps", "Open review tasks"]);
+  byId("clinic-metrics").replaceChildren(...Object.entries(metrics).map(([name, value]) => {
+    const card = document.createElement("div");
+    card.className = "summary-card" + (attention.has(name) && Number(value) > 0 ? " summary-card-attention" : "");
     const label = document.createElement("dt");
     label.textContent = name;
     const count = document.createElement("dd");
+    count.className = "summary-value";
     count.textContent = value;
-    return [label, count];
+    card.append(label, count);
+    return card;
   }));
 }
 
+document.addEventListener("pilot-automations", () => loadWorkflowHistory());
+
 function updatePatientPicker() {
-  const previous = clinicPicker.value;
-  const search = byId("clinic-search").value.trim().toLowerCase();
   const options = patientPage ? [new Option("My record", clinicMember)]
-    : clinicPatients.filter((row) => (row.name + " " + row.email).toLowerCase().includes(search))
-      .map((row) => new Option(row.name, row.id));
+    : currentChart ? [new Option(currentChart.name, currentChart.id)] : [];
   clinicPicker.replaceChildren(...options);
-  if (options.some((option) => option.value === previous)) clinicPicker.value = previous;
 }
-byId("clinic-search").addEventListener("input", () => {
-  updatePatientPicker();
-  loadClinic();
-});
 
 byId("fhir-import").elements.namedItem("resource").value = JSON.stringify({
   resourceType: "Patient", active: true, name: [{ given: ["Demo"], family: "Patient" }],
@@ -81,10 +187,17 @@ byId("fhir-import").elements.namedItem("resource").value = JSON.stringify({
 
 clinicPicker.addEventListener("change", loadClinic);
 clinicModule.addEventListener("change", loadClinic);
-byId("calendar-link").addEventListener("click", () => {
-  if (clinicModule.value === "appointments") return;
-  clinicModule.value = "appointments";
-  loadClinic();
+document.addEventListener("pilot-screen", ({ detail }) => {
+  if (!detail.module) return;
+  byId("clinic-heading").textContent = detail.screen === "care" ? "Care records"
+    : detail.screen === "schedule" ? "Schedule & requests"
+    : detail.screen === "notes" ? "Medical notes"
+    : detail.screen === "reports" ? "Shared notes & referrals" : "Notifications";
+  byId("clinic-module-label").hidden = detail.screen !== "care";
+  if (clinicModule.options.length) {
+    clinicModule.value = detail.module;
+    loadClinic();
+  }
 });
 
 function input(label, name, type = "text", value = "") {
@@ -115,6 +228,13 @@ function recordEditor(patient, kind, row) {
     const current = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
     form.append(input("Start time (local)", "starts", "datetime-local", current));
     form.elements.namedItem("starts").required = true;
+    const label = document.createElement("label");
+    const state = document.createElement("select");
+    state.name = "state";
+    state.append(new Option("Confirmed appointment", "scheduled"), new Option("Tentative hold", "held"));
+    state.value = row?.data.state === "held" ? "held" : "scheduled";
+    label.append("Booking status", state);
+    form.append(label);
   }
   if (kind === "forms") {
     form.elements.namedItem("text").value = JSON.stringify([
@@ -131,7 +251,6 @@ function recordEditor(patient, kind, row) {
     try {
       if (kind === "appointments") {
         data.starts = new Date(data.starts).toISOString();
-        data.state = "scheduled";
         if (row) data.reference = row.id;
       }
       if (kind === "forms") {
@@ -194,8 +313,9 @@ function questionnaire(patient, row) {
     try {
       await jsonCall(carePath(patient, "responses"), "POST", { title: row.data.title, reference: row.id, answers: answers() });
       clinicStatus.textContent = "Questionnaire submitted for review.";
-      form.reset();
-      answers();
+      status.textContent = "Thanks — your answers were sent to your care team.";
+      if (patientPage) document.dispatchEvent(new CustomEvent("pilot-patient-ready"));
+      else await loadClinic();
     } catch (error) {
       clinicStatus.textContent = error.message;
     } finally {
@@ -247,7 +367,7 @@ function renderCalendar(rows, focusedControl) {
     if (data.state === "cancelled" || date.getFullYear() !== year || date.getMonth() !== month) continue;
     const day = date.getDate();
     if (!visitsByDay.has(day)) visitsByDay.set(day, []);
-    visitsByDay.get(day).push({ date, title: data.title });
+    visitsByDay.get(day).push({ date, title: data.title, state: data.state });
   }
   const first = new Date(year, month, 1).getDay();
   const days = new Date(year, month + 1, 0).getDate();
@@ -271,13 +391,14 @@ function renderCalendar(rows, focusedControl) {
     }
     cell.append(number);
     const visits = visitsByDay.get(day) || [];
-    for (const { date, title: visitTitle } of visits.sort((a, b) => a.date - b.date)) {
+    for (const { date, title: visitTitle, state } of visits.sort((a, b) => a.date - b.date)) {
       const visit = document.createElement("p");
       visit.className = "calendar-visit";
+      if (state === "held") visit.classList.add("calendar-hold");
       const time = document.createElement("time");
       time.dateTime = date.toISOString();
       time.textContent = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-      visit.append(time, document.createTextNode(visitTitle));
+      visit.append(time, document.createTextNode(state === "held" ? "Tentative · " + visitTitle : visitTitle));
       cell.append(visit);
     }
   }
@@ -301,15 +422,37 @@ async function loadClinic() {
   clinicList.replaceChildren();
   clinicEditor.replaceChildren();
   calendar.hidden = true;
+  byId("chart-requests").hidden = true;
   clinicStatus.textContent = "";
+  if (!patient && kind === "appointments" && !patientPage) {
+    try {
+      const { appointments } = await jsonCall("/schedule");
+      if (current !== moduleRequest) return;
+      renderCalendar(appointments.map((visit) => ({ data: { ...visit, title: visit.patient_name + " \u00b7 " + visit.title } })));
+      clinicList.replaceChildren(...upcoming(appointments).map(visitItem));
+      clinicList.classList.add("visit-list");
+      clinicStatus.textContent = "Clinic schedule for all your patients. Open a chart to book or change a visit.";
+    } catch (error) {
+      clinicStatus.textContent = error.message;
+    }
+    return;
+  }
+  clinicList.classList.remove("visit-list");
   if (!patient || !kind) {
     if (kind === "appointments") renderCalendar([]);
-    clinicStatus.textContent = "Invite a patient to open their care record.";
+    clinicStatus.textContent = patientPage ? "Loading your care record…"
+      : "Open a patient chart above to view this area.";
     return;
   }
   try {
+    renderChartRequests(patient, current).catch(() => {});
     const data = await jsonCall(carePath(patient, kind));
+    // Questionnaire labels and completion state come from the paired module.
+    const related = kind === "responses" ? await jsonCall(carePath(patient, "forms"))
+      : kind === "forms" ? await jsonCall(carePath(patient, "responses")) : { records: [] };
     if (current !== moduleRequest) return;
+    const formsById = new Map(kind === "responses" ? related.records.map((row) => [row.id, row]) : []);
+    const answeredForms = new Set(kind === "forms" ? related.records.map((row) => row.data.reference) : []);
     if (kind === "appointments") renderCalendar(data.records);
     if ((!patientPage && !["responses", "notifications"].includes(kind)) || ["profile", "messages"].includes(kind)) {
       clinicEditor.append(recordEditor(patient, kind));
@@ -323,9 +466,26 @@ async function loadClinic() {
       detail.textContent = row.data.starts ? new Date(row.data.starts).toLocaleString() + " · " + row.data.state : row.data.text || "";
       if (detail.textContent) item.append(detail);
       if (kind === "responses" && row.data.answers) {
-        const answers = document.createElement("pre");
-        answers.textContent = JSON.stringify(row.data.answers, null, 2);
+        const fields = formsById.get(row.data.reference)?.data.fields || [];
+        const labels = new Map(fields.map((field) => [field.id, field.label]));
+        const answers = document.createElement("dl");
+        answers.className = "answer-list";
+        for (const [key, value] of Object.entries(row.data.answers)) {
+          const question = document.createElement("dt");
+          question.textContent = labels.get(key) || key;
+          const answer = document.createElement("dd");
+          answer.textContent = value === true ? "Yes" : value === false ? "No" : String(value);
+          answers.append(question, answer);
+        }
         item.append(answers);
+        if (!patientPage) item.append(action("Draft summary with local model", async () => {
+          try {
+            await jsonCall(carePath(patient, "responses") + "/" + row.id + "/draft", "POST");
+            clinicStatus.textContent = "Draft saved to physician review tasks.";
+          } catch (error) {
+            clinicStatus.textContent = error.message;
+          }
+        }));
       }
       if (kind === "messages") {
         const sender = document.createElement("p");
@@ -333,16 +493,46 @@ async function loadClinic() {
           : patientPage ? "From your care team" : "From the patient or care team";
         item.append(sender);
       }
-      if (patientPage && kind === "forms") item.append(questionnaire(patient, row));
+      if (kind === "forms") {
+        const done = answeredForms.has(row.id);
+        const badge = document.createElement("span");
+        badge.className = "badge " + (done ? "badge-success" : "badge-warning");
+        badge.textContent = done ? "Submitted" : "Waiting for patient";
+        item.append(" ", badge);
+        if (patientPage && !done) item.append(questionnaire(patient, row));
+      }
+      if (!patientPage && kind === "notes" && row.actor === clinicMember) {
+        let confirmation = null;
+        item.append(action("Share with patient", () => {
+          if (confirmation) return;
+          confirmation = document.createElement("div");
+          const prompt = document.createElement("p");
+          prompt.textContent = "Share a copy of this note with the selected patient?";
+          confirmation.append(prompt, action("Confirm share", async () => {
+            const result = await jsonCall(carePath(patient, "notes") + "/" + row.id + "/share", "POST");
+            confirmation.remove();
+            confirmation = null;
+            clinicStatus.textContent = result.status === "shared"
+              ? "Note shared. The patient can open it under Shared notes & referrals."
+              : "This note was already shared.";
+          }), action("Cancel", () => {
+            confirmation.remove();
+            confirmation = null;
+          }));
+          item.append(confirmation);
+        }));
+      }
       if (!patientPage && kind === "tasks" && row.data.state !== "done") {
         item.append(action("Complete task", async () => {
           await jsonCall(carePath(patient, "tasks") + "/" + row.id + "/complete", "POST");
           await Promise.all([loadClinic(), loadMetrics()]);
         }));
       }
-      if (!patientPage && kind === "appointments" && row.data.state === "scheduled") {
+      if (!patientPage && kind === "appointments" && ["scheduled", "held"].includes(row.data.state)) {
         item.append(action("Reschedule", async () => clinicEditor.replaceChildren(recordEditor(patient, kind, row))));
-        for (const [label, state] of [["Cancel", "cancelled"], ["Mark complete", "completed"]]) {
+        const changes = [["Cancel", "cancelled"],
+          row.data.state === "held" ? ["Confirm hold", "scheduled"] : ["Mark complete", "completed"]];
+        for (const [label, state] of changes) {
           item.append(action(label, async () => {
             await jsonCall(carePath(patient, kind), "POST", { ...row.data, state, reference: row.id });
             await loadClinic();
