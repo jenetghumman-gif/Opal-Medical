@@ -1,10 +1,10 @@
 services:
-  medconductor:
+  opal:
     build: .
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - medconductor-data:/data
+      - opal-data:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/physician', timeout=2).close()"]
       interval: 15s
@@ -12,4 +12,4 @@ services:
       retries: 3
 
 volumes:
-  medconductor-data:
+  opal-data:

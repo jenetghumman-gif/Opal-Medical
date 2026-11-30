@@ -13,9 +13,7 @@ body { margin: 0; }
 .shell { width: min(1180px, calc(100% - 3rem)); margin-inline: auto; }
 header { background: var(--canvas); color: var(--ink); }
 .masthead { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem 1.4rem; padding-block: 1rem; }
-.masthead strong { font-size: 1.35rem; letter-spacing: -.04em; }
 .masthead span { color: var(--muted); font-size: .9rem; }
-.masthead .pilot-link { color: var(--ink); font-size: .9rem; }
 .masthead .portal-home { color: inherit; font-size: 1.35rem; font-weight: 750; letter-spacing: -.04em; text-decoration: none; }
 main { padding-block: clamp(2rem, 6vw, 4.5rem); }
 .intro { margin-bottom: 2rem; }
@@ -24,17 +22,7 @@ h1 { font-size: clamp(2.2rem, 6vw, 4.4rem); font-weight: 720; line-height: 1.08;
 h2 { font-size: 1.2rem; letter-spacing: -.02em; }
 p { color: var(--muted); }
 .label { font-size: .875rem; font-weight: 650; color: var(--accent); }
-.head { display: grid; grid-template-columns: minmax(11rem, 1fr) minmax(0, 3fr); gap: 1rem; background: var(--lavender); border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; margin-bottom: 1rem; }
-.head code { display: block; overflow-wrap: anywhere; margin-top: .2rem; }
 .panel, dialog { background: #fff; border: 1px solid var(--line); border-radius: 1rem; padding: 1.25rem; }
-.section-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .75rem; }
-.table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; text-align: left; }
-th, td { padding: .75rem .65rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-th { font-size: .875rem; color: var(--muted); background: var(--lavender-soft); }
-td { font-size: .9rem; }
-td span { display: block; color: var(--muted); }
-#record { display: grid; gap: .9rem; margin-top: 1rem; }
 label { display: grid; gap: .25rem; font-size: .9rem; font-weight: 650; }
 input, button { font: inherit; border-radius: .5rem; }
 input { width: 100%; padding: .55rem .7rem; border: 1px solid #cfc2e4; }
@@ -47,53 +35,20 @@ button.secondary:hover { background: var(--lavender); }
 dialog { width: min(42rem, calc(100% - 2rem)); color: inherit; }
 dialog::backdrop { background: #25154d80; }
 pre { max-height: 50vh; overflow: auto; background: var(--canvas); padding: 1rem; border-radius: .5rem; }
-#record-status:empty { display: none; }
 .sharing { margin-bottom: 1rem; }
 .sharing > p { margin-top: .45rem; }
-#upload-study, #revoke-study, #provider-event, .share-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-block: 1rem; }
-#upload-study label, #provider-event label { flex: 1 1 11rem; }
 .workflow-runs { padding: 0; list-style: none; margin: 0; }
 .workflow-runs li { padding: .75rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-#revoke-study label { flex: 1 1 18rem; max-width: 30rem; }
-#share-result { background: var(--canvas); padding: 1rem; border-radius: .5rem; }
-#share-result h3 { margin-top: 0; }
-#active-link { margin-top: .8rem; }
 summary { cursor: pointer; font-weight: 650; }
 details[open] > summary { margin-bottom: 1rem; }
-.workflow-runs + .head { margin-top: 1rem; }
-#activity-status { margin-bottom: .75rem; }
-#share-status:not(:empty) { margin-top: .75rem; }
-.share-actions { align-items: center; margin-bottom: 0; }
 a { color: var(--accent); }
 .patient-image { display: block; max-width: 100%; max-height: 72vh; margin: 1rem auto 0; object-fit: contain; }
-@media (max-width: 760px) {
-  .head { grid-template-columns: minmax(0, 1fr); }
-}
 
 #clinic-workspace label, #workflow-editor label { margin-block: .6rem; }
 #clinic-workspace form, #workflow-editor form { margin-block: 1rem; }
 #clinic-workspace textarea, #workflow-editor textarea { width: 100%; padding: .55rem; font: inherit; border: 1px solid #cfc2e4; border-radius: .5rem; }
 #clinic-workspace li button, #workflow-history li button { margin: .4rem .4rem 0 0; }
 .workspace-navigation { margin-bottom: .75rem; }
-.workspace-navigation a {
-  display: inline-flex;
-  align-items: center;
-  gap: .6rem;
-  padding: .65rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: .65rem;
-  background: #fff;
-  font-weight: 700;
-  text-decoration: none;
-}
-.workspace-navigation a:hover { background: var(--lavender); }
-.calendar-icon {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid currentColor;
-  border-radius: .2rem;
-  background: linear-gradient(currentColor, currentColor) center .23rem / 100% 2px no-repeat;
-}
 #clinic-workspace { scroll-margin-top: 1rem; }
 #clinic-calendar {
   margin-block: 1rem;
@@ -150,7 +105,6 @@ header { border-bottom: 1px solid var(--line); }
 .masthead { align-items: center; min-height: 4.75rem; gap: .6rem 1rem; }
 .masthead .portal-home { display: inline-flex; align-items: center; gap: .65rem; }
 .masthead .role-label { padding: .28rem .72rem; border-radius: 999px; color: var(--accent); background: var(--lavender); font-weight: 700; }
-.masthead .pilot-link { margin-inline-start: auto; color: var(--accent); text-underline-offset: .2em; }
 .panel, dialog { border-radius: 1.2rem; padding: clamp(1rem, 3vw, 1.55rem); box-shadow: var(--card-shadow); }
 .panel h2 { font-size: clamp(1.2rem, 3vw, 1.6rem); font-weight: 750; letter-spacing: -.035em; margin-bottom: .65rem; }
 button, input, select, textarea { font: inherit; }
@@ -174,10 +128,8 @@ pre { background: var(--lavender-soft); }
 #authentication form > button { justify-self: start; }
 #authentication details { margin-top: .65rem; border-top: 1px solid var(--line); padding-top: .7rem; }
 #authentication > p { margin-top: .85rem; }
-.workspace-toolbar, .workspace-navigation, .workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
-.workspace-toolbar { justify-content: space-between; margin-bottom: 1.15rem; }
+.workspace-navigation, .workspace-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .workspace-navigation { margin: 0; }
-.workspace-navigation a { min-height: 2.75rem; padding: .5rem .75rem; }
 .workspace-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; }
 .workspace-grid > .panel { min-width: 0; margin: 0; scroll-margin-top: 1rem; }
 #account-security, #clinic-summary, #physician-tools, #clinic-workspace, #workflow-editor { grid-column: 1 / -1; }
@@ -261,7 +213,7 @@ h3 { font-size: 1.02rem; margin: 1.1rem 0 .4rem; letter-spacing: -.01em; }
 .roster select { width: auto; min-width: 12rem; }
 #chart-search { margin-top: .4rem; }
 
-.summary-cards, #clinic-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: .75rem; margin: .5rem 0 0; }
+#clinic-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: .75rem; margin: .5rem 0 0; }
 .summary-card { display: grid; align-content: start; gap: .25rem; padding: 1rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--paper); }
 .summary-card h3, .summary-card dt { margin: 0; font-size: .9rem; font-weight: 650; color: var(--muted); }
 .summary-card dd { margin: 0; }
