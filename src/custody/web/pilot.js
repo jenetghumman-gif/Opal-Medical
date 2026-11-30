@@ -315,6 +315,8 @@ const EVENT_LABELS = {
   "appointments.completed": "Appointment completed", "forms.created": "Questionnaire assigned",
   "notes.created": "Private note written", "profile.created": "Preferences updated",
   "documents.created": "Report or referral added",
+  "requests.created": "Appointment requested", "requests.booked": "Appointment request booked",
+  "requests.declined": "Appointment request declined", "medical-board-approved": "Medical registration approved",
 };
 
 function describeEvent(event, studies) {

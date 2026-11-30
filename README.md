@@ -8,6 +8,13 @@ the clinic, and a signed, tamper-evident receipt log.
 This is a portfolio project. It uses synthetic data only and is not a medical
 device or a compliance product.
 
+**Try it in your browser:** https://jenetghumman-gif.github.io/custody/ (no
+install or account; switch between patient, physician and reviewer with the
+bar in the corner). The demo runs the real portal screens against an
+in-browser copy of the synthetic clinic, and changes stay in your browser.
+`tools/static_demo/build.py` builds it, and `.github/workflows/pages.yml`
+republishes it on every push to `main`.
+
 ## Run it
 
 ```
