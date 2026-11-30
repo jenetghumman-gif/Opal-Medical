@@ -24,7 +24,7 @@ from .media_security import (
     encrypt_media,
     scan_media,
 )
-from .sharing import MAX_IMAGE_BYTES, image_type, storage, token_digest
+from .storage import MAX_IMAGE_BYTES, image_type, storage, token_digest
 
 router = APIRouter(prefix="/pilot")
 PRIVATE = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}

@@ -1,21 +1,32 @@
-# Custody
+# Opal
 
-A tamper-evident access log for shared medical imaging. When a patient shares a
-scan, every access is recorded in a Merkle tree. The service signs the tree
-head, and the patient can check a short proof that a given access is in the log.
-If the server edits or hides an entry, the check fails.
+A patient and physician portal for sharing medical imaging and coordinating
+care, built around privacy: need-to-know chart access with a stated reason,
+explicit release of studies and notes, an append-only access log kept with
+the clinic, and a signed, tamper-evident receipt log.
 
 This is a portfolio project. It uses synthetic data only and is not a medical
 device or a compliance product.
 
-## How it works
+## Run it
 
-- `merkle.py`: Merkle tree and inclusion proofs, using the RFC 6962 hashing
-  rules. Leaves and inner nodes use different prefixes.
-- `log.py`: an append-only log. `receipt(i)` returns the entry, its proof and
-  the signed tree head. `verify_receipt` checks all of it with no server access.
-- `api.py`: a small FastAPI service (`POST /entries`, `GET /tree-head`,
-  `GET /receipts/{i}`).
+```
+pip install -e ".[dev,api]"
+pytest
+powershell -ExecutionPolicy Bypass -File .\run-portfolio.ps1
+```
+
+Open http://127.0.0.1:8007/ and follow the walkthrough on the home page. The
+sections below describe the evaluation path, the privacy safeguards and each
+part of the system.
+
+## Tamper-evident receipt log
+
+`merkle.py` and `log.py` implement an append-only log in a Merkle tree using
+the RFC 6962 hashing rules. `receipt(i)` returns an entry, its inclusion
+proof and the signed tree head, and `verify_receipt` checks it with no server
+access. The service exposes `POST /entries`, `GET /tree-head` and
+`GET /receipts/{i}`.
 
 ```python
 from custody import AccessLog, verify_receipt
@@ -25,75 +36,10 @@ log.append("dr-lee", "opened", "ct-chest")
 assert verify_receipt(log.receipt(0))
 ```
 
-## Threat model
-
-Protects against: a server quietly editing, reordering or deleting past entries
-after it has published a tree head.
-
-Does not (yet) protect against: a server showing different logs to different
-people. That needs consistency proofs and outside witnesses, which are on the
-roadmap. It also does not protect the images themselves or decide who may view
-them.
-
-## Run it
-
-```
-pip install -e ".[dev]"
-pytest
-pip install -e ".[api]" && uvicorn custody.api:app
-```
-
-Open http://127.0.0.1:8000/custody to browse the latest 50 events and inspect or
-download a receipt. The dashboard reports the server's verification of each
-receipt.
-
-## Imaging sharing demo
-
-In PowerShell, set a clinician passcode before starting the local service:
-
-```powershell
-$env:CUSTODY_CLINICIAN_TOKEN = "custody-local-demo"
-python -m uvicorn custody.api:app --host 127.0.0.1 --port 8000
-```
-
-1. Open the workspace and use the clinician passcode to upload a synthetic
-   PNG or JPEG (up to 10 MB).
-2. Open the generated patient link. Refresh the workspace to see the allowed
-   view appear in the audit trail.
-3. Revoke the share in the workspace and reload the patient link. Refresh the
-   audit trail to inspect the denied view and its receipt.
-
-Custody stores images and grants in `.custody-data/shares.sqlite3`. Someone
-with the patient link can open the image for up to 24 hours. Revocation blocks
-future requests. The in-memory audit log and signing key reset at restart.
-The demo uses a shared clinician passcode and bearer links as its access
-model. Use synthetic images only.
-
-## Provider deployment exercise
-
-**Kickoff.** Give each source event a stable ID and map it to the Custody
-share ID created during image intake. This exercise uses a synthetic JSON
-adapter and a deterministic workflow.
-
-**Integration.** Send a bearer-authenticated JSON request with
-`{"event_id":"clinic-a-001","share_id":"<32-character Custody share ID>"}`
-to `POST /integrations/provider/study-ready`, or submit the same event in
-the dashboard's Provider workflow panel. Use the clinician demo passcode
-as the bearer credential. Use the same event ID and share ID to reevaluate
-the current grant without creating another run. An event ID bound to a
-different share returns HTTP 409.
-
-**Go-live checks.** Confirm a newly uploaded study returns `ready` and
-open its patient link. Revoke it, replay the same event, and confirm the
-workflow reports `blocked` and the patient request is denied. Send a
-different event with an unknown share ID to exercise `needs-review`.
-
-**Escalations.** Look up the event ID in the dashboard's run history or in
-the Uvicorn log. For `needs-review`, check the provider-to-share mapping.
-If the mapping changes, submit a new event ID. For `blocked`, check
-whether the grant expired or was revoked. The latest decision per event
-persists in SQLite. The patient access receipts use the separate in-memory
-ledger.
+This protects against a server quietly editing, reordering or deleting past
+entries after it has published a tree head. It does not yet protect against a
+server showing different logs to different people; that needs consistency
+proofs and outside witnesses.
 
 ## Roadmap
 
@@ -102,7 +48,7 @@ ledger.
   benchmarked for accuracy and energy use
 - Re-identification risk meter for a share
 
-## Opal account-based pilot
+## Portals
 
 Start the same FastAPI application and open `/physician`. Create a synthetic
 physician account and clinic, then invite a patient with a different synthetic
