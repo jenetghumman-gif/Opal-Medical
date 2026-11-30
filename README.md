@@ -5,7 +5,7 @@ care, designed around privacy: need-to-know chart access with a stated
 reason, explicit release of studies and notes, an append-only access log kept
 with the clinic, and a signed, tamper-evident receipt log.
 
-**Live demo:** https://jenetghumman-gif.github.io/custody/ — no install or
+**Live demo:** https://jenetghumman-gif.github.io/Opal-Medical/ — no install or
 account. Use the bar in the corner to switch between patient, physician and
 reviewer.
 
